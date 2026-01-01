@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance Pro Elite</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --bg: #020617; --card: #0f172a; --primary: #38bdf8; --danger: #ef4444; --text: #f8fafc; --success: #22c55e; --warning: #f59e0b; }
+        body { background: var(--bg); color: var(--text); font-family: 'Outfit', sans-serif; margin: 0; padding: 10px; }
+        .screen { max-width: 900px; margin: 10px auto; background: var(--card); padding: 25px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        .hidden { display: none !important; }
+        input, select, button { width: 100%; padding: 12px; margin: 8px 0; border-radius: 8px; border: 1px solid #334155; box-sizing: border-box; background: #000; color: white; }
+        button { cursor: pointer; font-weight: bold; border: none; transition: 0.2s; }
+        .btn-blue { background: var(--primary); color: #000; }
+        .btn-red { background: var(--danger); color: white; }
+        .btn-outline { background: transparent; border: 1px solid var(--primary); color: var(--primary); }
+        .nav-link { color: var(--primary); cursor: pointer; display: block; margin-bottom: 15px; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 15px; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; }
+        .missing-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 10px; }
+        .day-chip { background: #000; border: 1px solid #334155; text-align: center; padding: 5px; border-radius: 4px; font-size: 0.7rem; }
+        .day-chip.missing { background: var(--danger); border-color: var(--danger); }
+        .admin-section { margin-top: 30px; border-top: 1px solid #334155; padding-top: 20px; }
+        .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 15px; }
+        .stat-card { background: #1e293b; padding: 15px; border-radius: 10px; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <div id="landingScreen" class="screen">
+        <h1 style="text-align:center; font-weight: 800;">ATTENDANCE <span style="color:var(--primary)">PRO</span></h1>
+        <button class="btn-blue" style="padding: 20px;" onclick="showScreen('employeeScreen')">Log Daily Attendance</button>
+        <button class="btn-outline" style="padding: 15px;" onclick="showScreen('leaveDashboard')">🌴 Check Leave & Sick Balance</button>
+        <hr style="border: 0.5px solid #334155; margin: 20px 0;">
+        <button onclick="showLogin('lead')">Team Lead Monitor</button>
+        <button onclick="showLogin('admin')">Admin Control</button>
+    </div>
+
+    <div id="loginScreen" class="screen hidden">
+        <span class="nav-link" onclick="showScreen('landingScreen')">← Back</span>
+        <h2 id="loginTitle">Login</h2>
+        <input type="password" id="loginPass" placeholder="Enter Password">
+        <button class="btn-blue" onclick="processLogin()">Login</button>
+    </div>
+
+    <div id="employeeScreen" class="screen hidden">
+        <span class="nav-link" onclick="showScreen('landingScreen')">← Back</span>
+        <div style="display:flex; justify-content: space-between; align-items: center;">
+            <h2 id="formTitle">Log Attendance</h2>
+            <button class="btn-outline" style="width:auto; padding:5px 15px;" onclick="toggleMissingView()" id="toggleBtn">Missing Entries Checker</button>
+        </div>
+        
+        <div id="logForm">
+            <label>Your Name:</label>
+            <input type="text" id="empSearch" list="empData" placeholder="Search and Select Your Name">
+            <datalist id="empData"></datalist>
+
+            <label>Job Number:</label>
+            <input type="text" id="jobSearch" list="jobData" placeholder="Search/Select Job Number" onchange="syncJobToProj(this.value)">
+            <datalist id="jobData"></datalist>
+
+            <label>Project Name:</label>
+            <input type="text" id="projSearch" list="projData" placeholder="Search/Select Project Name" onchange="syncProjToJob(this.value)">
+            <datalist id="projData"></datalist>
+            
+            <label>Date:</label>
+            <input type="date" id="attDate">
+            
+            <label>Hours:</label>
+            <select id="attHrs"><option value="8">8h</option><option value="4">4h</option><option value="12">12h</option></select>
+            <button class="btn-blue" onclick="submitLog()">Submit Record</button>
+        </div>
+
+        <div id="missingView" class="hidden">
+            <input type="text" id="missEmpName" list="empData" placeholder="Select Your Name">
+            <div style="display: flex; gap: 10px;">
+                <select id="missMonth"></select>
+                <input type="number" id="missYear" value="2025" style="width: 100px;">
+            </div>
+            <button class="btn-blue" onclick="checkMissing()">Check Missing Dates</button>
+            <div id="missingGrid" class="missing-grid"></div>
+        </div>
+    </div>
+
+    <div id="leadDashboard" class="screen hidden">
+        <span class="nav-link" onclick="showScreen('landingScreen')">Logout</span>
+        <h2>Team Lead Monitor</h2>
+        <div style="display:flex; gap:10px; margin-bottom: 10px;">
+            <input type="date" id="fStart">
+            <input type="date" id="fEnd">
+            <select id="fEmp"><option value="All">All Employees</option></select>
+            <button class="btn-blue" style="width: auto;" onclick="filterLogs()">Filter</button>
+        </div>
+        <div style="margin-bottom: 10px;">
+            <button class="btn-red" style="width: auto;" onclick="bulkDelete()">Delete Selected</button>
+            <button class="btn-outline" style="width: auto; margin-left: 10px;" onclick="exportExcel()">Export Excel</button>
+        </div>
+        <table id="leadTable">
+            <thead><tr><th><input type="checkbox" id="selectAll" onclick="toggleSelectAll(this)"></th><th>Name</th><th>Date</th><th>Job</th><th>Hrs</th><th>Actions</th></tr></thead>
+            <tbody id="leadBody"></tbody>
+        </table>
+    </div>
+
+    <div id="adminDashboard" class="screen hidden">
+        <span class="nav-link" onclick="showScreen('landingScreen')">Logout</span>
+        <h2>Admin Control</h2>
+        <div style="background: #1e293b; padding: 15px; border-radius: 10px;">
+            <h4>Bulk Import (Excel)</h4>
+            <input type="file" id="excelFile" accept=".xlsx">
+            <button class="btn-blue" onclick="importExcel()">Upload & Sync</button>
+        </div>
+        <div class="admin-section">
+            <h3>Employees</h3>
+            <table id="adminEmpTable"><thead><tr><th>Name</th><th>Cycle Start</th><th>Actions</th></tr></thead><tbody id="adminEmpBody"></tbody></table>
+        </div>
+        <div class="admin-section">
+            <h3>Projects</h3>
+            <table id="adminProjTable"><thead><tr><th>Job #</th><th>Project Name</th><th>Actions</th></tr></thead><tbody id="adminProjBody"></tbody></table>
+        </div>
+    </div>
+
+    <div id="leaveDashboard" class="screen hidden">
+        <span class="nav-link" onclick="showScreen('landingScreen')">← Back</span>
+        <h2>Leave Tracker</h2>
+        <input type="text" id="leaveEmp" list="empData" placeholder="Search Your Name" onchange="fetchLeave(this.value)">
+        <div id="leaveRes" class="hidden" style="margin-top:20px; text-align:center;">
+            <div class="stat-grid">
+                <div class="stat-card"><small>Accrued (AL)</small><h2 id="lAcc">0</h2></div>
+                <div class="stat-card"><small>Taken (AL)</small><h2 id="lTak" style="color:var(--danger)">0</h2></div>
+                <div class="stat-card"><small>Sick Taken</small><h2 id="lSick" style="color:var(--warning)">0</h2></div>
+            </div>
+            <div style="background:var(--primary); color:#000; padding:25px; border-radius:10px;">
+                <small>REMAINING ANNUAL LEAVE BALANCE</small><h1 id="lBal" style="margin:0; font-size:3.5rem">0</h1>
+            </div>
+        </div>
+    </div>
+
+<script>
+    let dbEmps = [], dbProjs = [], dbLogs = [], currentRole = '', filteredLogs = [];
+
+    async function refreshData() {
+        try {
+            const res = await fetch('/api/data');
+            const data = await res.json();
+            dbEmps = data.employees || [];
+            dbProjs = data.projects || [];
+            dbLogs = data.logs || [];
+
+            document.getElementById('empData').innerHTML = dbEmps.map(e => `<option value="${e.name}">`).join('');
+            document.getElementById('jobData').innerHTML = dbProjs.map(p => `<option value="${p.job_number}">`).join('');
+            document.getElementById('projData').innerHTML = dbProjs.map(p => `<option value="${p.project_name}">`).join('');
+            document.getElementById('fEmp').innerHTML = '<option value="All">All Employees</option>' + dbEmps.map(e => `<option value="${e.name}">${e.name}</option>`).join('');
+
+            if(!document.getElementById('adminDashboard').classList.contains('hidden')) renderAdmin();
+        } catch (e) { console.error("Data refresh failed"); }
+    }
+
+    function syncJobToProj(jobVal) {
+        const match = dbProjs.find(p => p.job_number === jobVal);
+        if (match) document.getElementById('projSearch').value = match.project_name;
+    }
+
+    function syncProjToJob(projVal) {
+        const match = dbProjs.find(p => p.project_name === projVal);
+        if (match) document.getElementById('jobSearch').value = match.job_number;
+    }
+
+    function showScreen(id) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+        document.getElementById(id).classList.remove('hidden');
+        refreshData();
+    }
+
+    function showLogin(role) {
+        currentRole = role;
+        document.getElementById('loginTitle').innerText = (role === 'admin' ? 'Admin Login' : 'Team Lead Login');
+        showScreen('loginScreen');
+    }
+
+    async function processLogin() {
+        const pass = document.getElementById('loginPass').value;
+        const res = await fetch('/api/login', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ role: currentRole, pass }) });
+        const data = await res.json();
+        if(data.success) { showScreen(currentRole === 'admin' ? 'adminDashboard' : 'leadDashboard'); document.getElementById('loginPass').value = ''; }
+        else alert("Invalid Password");
+    }
+
+    async function submitLog() {
+        const name = document.getElementById('empSearch').value;
+        const job = document.getElementById('jobSearch').value;
+        const proj = document.getElementById('projSearch').value;
+        const date = document.getElementById('attDate').value;
+        const hrs = document.getElementById('attHrs').value;
+
+        if(!dbEmps.find(e => e.name === name)) return alert("Invalid Name!");
+        if(!dbProjs.find(p => p.job_number === job && p.project_name === proj)) return alert("Invalid Job/Project!");
+        if(!date) return alert("Select a date!");
+
+        await fetch('/api/logs', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ name, job, proj, date, hrs }) });
+        alert("Submitted!"); showScreen('landingScreen');
+    }
+
+    async function fetchLeave(name) {
+        if(!dbEmps.find(e => e.name === name)) return;
+        const res = await fetch(`/api/leave-balance/${encodeURIComponent(name)}`);
+        const d = await res.json();
+        document.getElementById('leaveRes').classList.remove('hidden');
+        document.getElementById('lAcc').innerText = d.accrued;
+        document.getElementById('lTak').innerText = d.taken;
+        document.getElementById('lSick').innerText = d.sick;
+        document.getElementById('lBal').innerText = d.balance;
+    }
+
+    function toggleMissingView() {
+        const isVisible = !document.getElementById('logForm').classList.contains('hidden');
+        document.getElementById('logForm').classList.toggle('hidden', isVisible);
+        document.getElementById('missingView').classList.toggle('hidden', !isVisible);
+        document.getElementById('formTitle').innerText = isVisible ? "Missing Checker" : "Log Attendance";
+    }
+
+    function checkMissing() {
+        const name = document.getElementById('missEmpName').value;
+        const month = parseInt(document.getElementById('missMonth').value);
+        const year = parseInt(document.getElementById('missYear').value);
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const prefix = `${year}-${(month + 1).toString().padStart(2, '0')}`;
+        const logged = dbLogs.filter(l => l.name === name && l.date.startsWith(prefix)).map(l => parseInt(l.date.split('-')[2]));
+        let html = '';
+        for(let i=1; i<=daysInMonth; i++) {
+            html += `<div class="day-chip ${!logged.includes(i) ? 'missing' : ''}">${i}</div>`;
+        }
+        document.getElementById('missingGrid').innerHTML = html;
+    }
+
+    async function filterLogs() {
+        const res = await fetch(`/api/logs/filter?name=${document.getElementById('fEmp').value}&start=${document.getElementById('fStart').value}&end=${document.getElementById('fEnd').value}`);
+        filteredLogs = await res.json();
+        document.getElementById('leadBody').innerHTML = filteredLogs.map(l => `<tr><td><input type="checkbox" class="row-check" value="${l.id}"></td><td>${l.name}</td><td>${l.date}</td><td>${l.job}</td><td>${l.hrs}h</td><td><button onclick="delLog(${l.id})">Del</button></td></tr>`).join('');
+    }
+
+    function toggleSelectAll(source) { document.querySelectorAll('.row-check').forEach(cb => cb.checked = source.checked); }
+
+    async function bulkDelete() {
+        const ids = Array.from(document.querySelectorAll('.row-check:checked')).map(cb => parseInt(cb.value));
+        if(ids.length > 0 && confirm(`Delete ${ids.length}?`)) {
+            await fetch('/api/logs/delete-multiple', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ ids }) });
+            filterLogs();
+        }
+    }
+
+    function renderAdmin() {
+        document.getElementById('adminEmpBody').innerHTML = dbEmps.map(e => `<tr><td>${e.name}</td><td><input type="date" value="${e.leave_start_date}" onchange="updateLeaveStart(${e.id}, this.value)"></td><td><button onclick="delEmp(${e.id})">Del</button></td></tr>`).join('');
+        document.getElementById('adminProjBody').innerHTML = dbProjs.map(p => `<tr><td>${p.job_number}</td><td><input type="text" value="${p.project_name}" onchange="updateProj('${p.job_number}', this.value)"></td><td><button onclick="delProj('${p.job_number}')">Del</button></td></tr>`).join('');
+    }
+
+    async function delLog(id) { if(confirm("Delete?")) { await fetch(`/api/logs/${id}`, { method: 'DELETE' }); filterLogs(); } }
+    async function delProj(job) { if(confirm("Delete?")) { await fetch(`/api/projects/${job}`, { method: 'DELETE' }); refreshData(); } }
+    async function delEmp(id) { if(confirm("Delete?")) { await fetch(`/api/employees/${id}`, { method: 'DELETE' }); refreshData(); } }
+    async function updateProj(job, name) { await fetch(`/api/projects/${job}`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ project_name: name }) }); }
+    async function updateLeaveStart(id, date) { await fetch(`/api/employees/${id}/leave-start`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ date }) }); }
+
+    async function importExcel() {
+        const fd = new FormData(); fd.append('file', document.getElementById('excelFile').files[0]);
+        await fetch('/api/admin/import', { method: 'POST', body: fd }); refreshData();
+    }
+
+    function exportExcel() {
+        const ws = XLSX.utils.json_to_sheet(filteredLogs);
+        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Attendance");
+        XLSX.writeFile(wb, "Report.xlsx");
+    }
+
+    window.onload = () => {
+        const m = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+        document.getElementById('missMonth').innerHTML = m.map((n, i) => `<option value="${i}">${n}</option>`).join('');
+        document.getElementById('attDate').value = new Date().toISOString().split('T')[0];
+        document.getElementById('missYear').value = new Date().getFullYear();
+        document.getElementById('missMonth').value = new Date().getMonth();
+        refreshData();
+    };
+</script>
+</body>
+</html>
